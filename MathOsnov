@@ -1,0 +1,415 @@
+from flask import Flask, render_template_string, request
+import random
+import math
+
+app = Flask(__name__)
+
+HTML = '''
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🧮 Тренажер дробей</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Arial, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 500px;
+            width: 90%;
+            padding: 30px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+
+        h1 {
+            color: #4cc9f0;
+            margin-bottom: 20px;
+            font-size: 2.5rem;
+        }
+
+        .example-box {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            border-radius: 15px;
+            margin: 25px 0;
+            border: 2px solid #4cc9f0;
+        }
+
+        .example {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin: 20px 0;
+            color: white;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.3rem;
+            margin: 15px 0;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            color: white;
+            text-align: center;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #4cc9f0;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        .check-btn {
+            background: #4cc9f0;
+            color: #16213e;
+        }
+
+        .new-btn {
+            background: #f72585;
+            color: white;
+        }
+
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .correct {
+            background: rgba(76, 201, 240, 0.2);
+            border-left: 5px solid #4cc9f0;
+        }
+
+        .incorrect {
+            background: rgba(247, 37, 133, 0.2);
+            border-left: 5px solid #f72585;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 25px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #4cc9f0;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧮 Тренажер дробей</h1>
+
+        <div class="example-box">
+            <div id="example" class="example"></div>
+            <input type="text" id="answer" placeholder="Введите ответ...">
+
+            <div class="buttons">
+                <button class="check-btn" onclick="checkAnswer()">✅ Проверить</button>
+                <button class="new-btn" onclick="newExample()">🔄 Новый пример</button>
+            </div>
+
+            <div id="result" class="result"></div>
+        </div>
+
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-value" id="score">0</div>
+                <div class="stat-label">Счет</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="correct">0</div>
+                <div class="stat-label">Правильно</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="total">0</div>
+                <div class="stat-label">Всего</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentExample = "";
+        let correctAnswer = "";
+        let score = 0;
+        let correctCount = 0;
+        let totalCount = 0;
+
+        // Загружаем первый пример при запуске
+        window.onload = async function() {
+            await loadExample();
+        };
+
+        // Загружаем пример с сервера
+        async function loadExample() {
+            const response = await fetch('/get_example');
+            const data = await response.json();
+
+            currentExample = data.example;
+            correctAnswer = data.answer;
+
+            document.getElementById('example').textContent = currentExample;
+            document.getElementById('answer').value = '';
+            document.getElementById('answer').focus();
+
+            // Скрываем предыдущий результат
+            document.getElementById('result').style.display = 'none';
+        }
+
+        // Проверяем ответ
+        async function checkAnswer() {
+            const userAnswer = document.getElementById('answer').value.trim();
+
+            if (!userAnswer) {
+                alert('Введите ответ!');
+                return;
+            }
+
+            const response = await fetch('/check_answer', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    user_answer: userAnswer,
+                    correct_answer: correctAnswer
+                })
+            });
+
+            const result = await response.json();
+
+            // Обновляем статистику
+            totalCount++;
+            if (result.correct) {
+                correctCount++;
+                score += 10;
+            }
+
+            document.getElementById('score').textContent = score;
+            document.getElementById('correct').textContent = correctCount;
+            document.getElementById('total').textContent = totalCount;
+
+            // Показываем результат
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+
+            if (result.correct) {
+                resultDiv.className = 'result correct';
+                resultDiv.innerHTML = `
+                    <h3>✅ Верно!</h3>
+                    <p>Вы получили 10 очков</p>
+                    <p><strong>Правильный ответ:</strong> ${result.correct_answer}</p>
+                `;
+            } else {
+                resultDiv.className = 'result incorrect';
+                resultDiv.innerHTML = `
+                    <h3>❌ Неверно</h3>
+                    <p><strong>Ваш ответ:</strong> ${userAnswer}</p>
+                    <p><strong>Правильный ответ:</strong> ${result.correct_answer}</p>
+                    <p><strong>Объяснение:</strong> ${result.explanation}</p>
+                `;
+            }
+
+            // Прокручиваем к результату
+            resultDiv.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Новый пример
+        async function newExample() {
+            await loadExample();
+        }
+
+        // Нажатие Enter для проверки
+        document.getElementById('answer').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                checkAnswer();
+            }
+        });
+    </script>
+</body>
+</html>
+'''
+
+
+# Генерация примеров
+def generate_fraction_example():
+    """Генерирует случайный пример с дробями"""
+    operations = ['+', '-', '×', '÷']
+    operation = random.choice(operations)
+
+    # Генерируем дроби
+    denominator1 = random.randint(2, 12)
+    numerator1 = random.randint(1, denominator1)
+
+    denominator2 = random.randint(2, 12)
+    numerator2 = random.randint(1, denominator2)
+
+    # Форматируем пример
+    example = f"{numerator1}/{denominator1} {operation} {numerator2}/{denominator2}"
+
+    # Вычисляем ответ
+    if operation == '+':
+        # Находим общий знаменатель
+        common_den = denominator1 * denominator2
+        num1 = numerator1 * denominator2
+        num2 = numerator2 * denominator1
+        result_num = num1 + num2
+        result_den = common_den
+
+    elif operation == '-':
+        common_den = denominator1 * denominator2
+        num1 = numerator1 * denominator2
+        num2 = numerator2 * denominator1
+        result_num = num1 - num2
+        result_den = common_den
+
+    elif operation == '×':
+        result_num = numerator1 * numerator2
+        result_den = denominator1 * denominator2
+
+    else:  # ÷
+        result_num = numerator1 * denominator2
+        result_den = denominator1 * numerator2
+
+    # Упрощаем дробь
+    gcd_val = math.gcd(result_num, result_den)
+    result_num //= gcd_val
+    result_den //= gcd_val
+
+    # Форматируем ответ
+    if result_den == 1:
+        answer = str(result_num)
+    elif result_num == 0:
+        answer = "0"
+    else:
+        answer = f"{result_num}/{result_den}"
+
+    # Генерируем объяснение
+    explanations = {
+        '+': f"Сложение: найти общий знаменатель {denominator1 * denominator2}, затем сложить числители",
+        '-': f"Вычитание: найти общий знаменатель {denominator1 * denominator2}, затем вычесть числители",
+        '×': f"Умножение: умножить числители и знаменатели",
+        '÷': f"Деление: умножить первую дробь на обратную второй"
+    }
+
+    explanation = explanations[operation]
+    if gcd_val > 1:
+        explanation += f", сократить на {gcd_val}"
+
+    return example, answer, explanation
+
+
+@app.route('/')
+def home():
+    return HTML
+
+
+@app.route('/get_example')
+def get_example():
+    example, answer, explanation = generate_fraction_example()
+    return {
+        'example': example,
+        'answer': answer,
+        'explanation': explanation
+    }
+
+
+@app.route('/check_answer', methods=['POST'])
+def check_answer():
+    data = request.json
+    user_answer = data['user_answer'].strip()
+    correct_answer = data['correct_answer'].strip()
+
+    # Нормализуем ответы для сравнения
+    def normalize(ans):
+        # Убираем пробелы и приводим к нижнему регистру
+        ans = ans.replace(' ', '').lower()
+        # Заменяем разные варианты написания
+        ans = ans.replace('*', '×').replace('/', '÷')
+        # Если ответ целое число, добавляем /1
+        if ans.isdigit():
+            ans = f"{ans}/1"
+        return ans
+
+    user_norm = normalize(user_answer)
+    correct_norm = normalize(correct_answer)
+
+    # Проверяем равенство
+    is_correct = (user_norm == correct_norm)
+
+    return {
+        'correct': is_correct,
+        'user_answer': user_answer,
+        'correct_answer': correct_answer,
+        'explanation': generate_fraction_example()[2]  # Просто для примера
+    }
+
+
+if __name__ == '__main__':
+    print("=" * 50)
+    print("🚀 ЗАПУСК ПРОСТОГО ТРЕНАЖЕРА ДРОБЕЙ")
+    print("=" * 50)
+    print("📌 Откройте в браузере:")
+    print("   http://localhost:5000")
+    print("   или http://127.0.0.1:5000")
+    print("=" * 50)
+    print("🎯 Примеры: сложение, вычитание, умножение, деление")
+    print("✅ Вводите ответ в виде: 3/4, 2, 5/8 и т.д.")
+    print("=" * 50)
+
+    app.run(debug=True, host='0.0.0.0', port=5000)

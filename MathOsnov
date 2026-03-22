@@ -190,12 +190,10 @@ HTML = '''
         let correctCount = 0;
         let totalCount = 0;
 
-        // Загружаем первый пример при запуске
         window.onload = async function() {
             await loadExample();
         };
 
-        // Загружаем пример с сервера
         async function loadExample() {
             const response = await fetch('/get_example');
             const data = await response.json();
@@ -207,11 +205,9 @@ HTML = '''
             document.getElementById('answer').value = '';
             document.getElementById('answer').focus();
 
-            // Скрываем предыдущий результат
             document.getElementById('result').style.display = 'none';
         }
 
-        // Проверяем ответ
         async function checkAnswer() {
             const userAnswer = document.getElementById('answer').value.trim();
 
@@ -233,7 +229,6 @@ HTML = '''
 
             const result = await response.json();
 
-            // Обновляем статистику
             totalCount++;
             if (result.correct) {
                 correctCount++;
@@ -244,7 +239,6 @@ HTML = '''
             document.getElementById('correct').textContent = correctCount;
             document.getElementById('total').textContent = totalCount;
 
-            // Показываем результат
             const resultDiv = document.getElementById('result');
             resultDiv.style.display = 'block';
 
@@ -265,16 +259,14 @@ HTML = '''
                 `;
             }
 
-            // Прокручиваем к результату
-            resultDiv.scrollIntoView({ behavior: 'smooth' });
+            // ✅ БАГ ИСПРАВЛЕН: после каждого нажатия «Проверить» — новый пример
+            await loadExample();
         }
 
-        // Новый пример
         async function newExample() {
             await loadExample();
         }
 
-        // Нажатие Enter для проверки
         document.getElementById('answer').addEventListener('keypress', function(e) {
             if (e.key === 'Enter') {
                 checkAnswer();
@@ -285,26 +277,21 @@ HTML = '''
 </html>
 '''
 
-
 # Генерация примеров
 def generate_fraction_example():
     """Генерирует случайный пример с дробями"""
     operations = ['+', '-', '×', '÷']
     operation = random.choice(operations)
 
-    # Генерируем дроби
     denominator1 = random.randint(2, 12)
     numerator1 = random.randint(1, denominator1)
 
     denominator2 = random.randint(2, 12)
     numerator2 = random.randint(1, denominator2)
 
-    # Форматируем пример
     example = f"{numerator1}/{denominator1} {operation} {numerator2}/{denominator2}"
 
-    # Вычисляем ответ
     if operation == '+':
-        # Находим общий знаменатель
         common_den = denominator1 * denominator2
         num1 = numerator1 * denominator2
         num2 = numerator2 * denominator1
@@ -326,12 +313,10 @@ def generate_fraction_example():
         result_num = numerator1 * denominator2
         result_den = denominator1 * numerator2
 
-    # Упрощаем дробь
     gcd_val = math.gcd(result_num, result_den)
     result_num //= gcd_val
     result_den //= gcd_val
 
-    # Форматируем ответ
     if result_den == 1:
         answer = str(result_num)
     elif result_num == 0:
@@ -339,7 +324,6 @@ def generate_fraction_example():
     else:
         answer = f"{result_num}/{result_den}"
 
-    # Генерируем объяснение
     explanations = {
         '+': f"Сложение: найти общий знаменатель {denominator1 * denominator2}, затем сложить числители",
         '-': f"Вычитание: найти общий знаменатель {denominator1 * denominator2}, затем вычесть числители",
@@ -375,13 +359,9 @@ def check_answer():
     user_answer = data['user_answer'].strip()
     correct_answer = data['correct_answer'].strip()
 
-    # Нормализуем ответы для сравнения
     def normalize(ans):
-        # Убираем пробелы и приводим к нижнему регистру
         ans = ans.replace(' ', '').lower()
-        # Заменяем разные варианты написания
         ans = ans.replace('*', '×').replace('/', '÷')
-        # Если ответ целое число, добавляем /1
         if ans.isdigit():
             ans = f"{ans}/1"
         return ans
@@ -389,27 +369,17 @@ def check_answer():
     user_norm = normalize(user_answer)
     correct_norm = normalize(correct_answer)
 
-    # Проверяем равенство
     is_correct = (user_norm == correct_norm)
 
     return {
         'correct': is_correct,
         'user_answer': user_answer,
         'correct_answer': correct_answer,
-        'explanation': generate_fraction_example()[2]  # Просто для примера
+        'explanation': generate_fraction_example()[2]
     }
 
 
 if __name__ == '__main__':
-    print("=" * 50)
-    print("🚀 ЗАПУСК ПРОСТОГО ТРЕНАЖЕРА ДРОБЕЙ")
-    print("=" * 50)
-    print("📌 Откройте в браузере:")
-    print("   http://localhost:5000")
-    print("   или http://127.0.0.1:5000")
-    print("=" * 50)
-    print("🎯 Примеры: сложение, вычитание, умножение, деление")
-    print("✅ Вводите ответ в виде: 3/4, 2, 5/8 и т.д.")
-    print("=" * 50)
-
+    print("✅ Тренажёр дробей запущен!")
+    print("🔗 Открой в браузере: http://localhost:5000")
     app.run(debug=True, host='0.0.0.0', port=5000)
